@@ -1,7 +1,7 @@
-import { defineConfig } from "open-next";
+import type { OpenNextConfig } from "open-next/types/open-next.js";
 
-export default defineConfig({
+export default {
   default: {
-    runtime: "nodejs18.x",
+    runtime: "node",
   },
-});
+} satisfies OpenNextConfig;

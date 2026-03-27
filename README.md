@@ -1,36 +1,254 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Next.js Self-Hosted on AWS
 
-## Getting Started
+A production-oriented reference for running a modern Next.js app on Amazon Web Services using OpenNext and SST.
 
-First, run the development server:
-
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```mermaid
+graph TD
+  U[User] --> CF[CloudFront CDN]
+  CF -->|SSR requests| L[Lambda]
+  CF -->|Static assets| S3[S3 Bucket]
+  L -->|Read/write| ISR[S3 ISR Cache]
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Why this exists
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Most Next.js apps today are deployed on Vercel.
+That’s a great default—but it hides a lot of important infrastructure decisions.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+This project explores:
 
-## Learn More
+- What Next.js actually requires at runtime
+- How those requirements map onto AWS primitives
+- The tradeoffs between platform convenience and infrastructure control
 
-To learn more about Next.js, take a look at the following resources:
+The goal is not to replace Vercel—it’s to understand what it’s doing under the hood, and when you might choose a different path.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Architecture overview
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+OpenNext compiles a Next.js app into AWS-native components:
 
-## Deploy on Vercel
+- CloudFront — CDN, routing, edge handling
+- S3 — static assets and ISR cache
+- Lambda — SSR, API routes, image optimization
+- (Optional) Edge Functions — middleware
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+This effectively recreates the “Vercel runtime” using standard AWS services.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Key design decisions
+
+### Serverless over containers
+
+Using Lambda keeps the system:
+
+- horizontally scalable by default
+- cost-efficient at low to medium traffic
+
+Tradeoff:
+
+- cold starts (mitigated but not eliminated)
+
+### CloudFront as the entry point
+
+All traffic flows through CloudFront, which:
+
+- caches static and dynamic responses
+- reduces origin load
+- enables global low-latency delivery
+
+Tradeoff:
+
+- more complex debugging vs a simple Node server
+
+### ISR backed by S3
+
+Incremental Static Regeneration is implemented via:
+
+- S3 for cache storage
+- Lambda for revalidation
+
+Tradeoff:
+
+- less seamless than Vercel’s proprietary cache layer
+- requires understanding cache invalidation explicitly
+
+### Infrastructure as code with SST
+
+SST provides:
+
+- a higher-level abstraction over CDK
+- fast local development (sst dev)
+- tight integration with Lambda
+
+Tradeoff:
+
+- abstraction layer to learn
+- less “raw control” than hand-written CDK
+
+## Local development
+
+```bash
+npm install
+npx sst dev
+```
+
+This runs a hybrid environment where:
+
+- the frontend runs locally
+- AWS resources are deployed on-demand
+- logs stream in real time
+
+## Deployment
+
+```bash
+npx sst deploy
+```
+
+This provisions:
+
+- CloudFront distribution
+- S3 buckets
+- Lambda functions
+- IAM roles
+
+## Tradeoffs vs Vercel
+
+**Advantages:**
+
+- Full infrastructure control
+- No vendor lock-in
+- Easier integration with existing AWS systems
+- Predictable cost model at scale
+
+**Disadvantages:**
+
+- More operational complexity
+- Weaker developer experience out of the box
+- Manual handling of caching and invalidation
+- Observability requires additional setup
+
+**When this approach makes sense:**
+
+- You already run significant infrastructure on AWS
+- You need tighter backend integration
+- You care about vendor independence
+- You want to understand and control your runtime
+
+**When it doesn’t:**
+
+- You want zero DevOps overhead
+- You’re building a small app with no special requirements
+- You value speed of iteration over infrastructure control
+
+## Future work
+
+- Observability (structured logging, tracing)
+- Multi-environment setup (dev/staging/prod)
+- CI/CD pipeline (GitHub Actions → AWS)
+- Performance tuning (cold starts, caching strategy)
+
+## Gotchas & Lessons Learned
+
+This setup works well, but it surfaces a number of non-obvious behaviours that are usually abstracted away by platforms like Vercel.
+
+### Cold starts are real (and uneven)
+
+Lambda-backed SSR introduces cold starts, typically in the 100–500ms range.
+
+Observations:
+
+- First request after inactivity is noticeably slower
+- Subsequent requests are fast due to container reuse
+- API routes and page rendering can have different cold start profiles
+
+Mitigations:
+
+- Prefer static generation where possible
+- Keep functions small to reduce init time
+- Accept that some latency variance is part of the model
+
+### CloudFront caching is powerful—and easy to get wrong
+
+Amazon CloudFront sits in front of everything, which means:
+
+- Responses may be cached even when you don’t expect it
+- Headers like Cache-Control and Vary become critical
+- Debugging often requires bypassing cache entirely
+
+Gotcha:
+A misconfigured cache policy can make your app appear “stuck” or inconsistent across users.
+
+⸻
+
+### ISR is not magic anymore
+
+With OpenNext, Incremental Static Regeneration is implemented using:
+
+- S3 for storage
+- Lambda for revalidation
+
+This means:
+
+- Cache invalidation is explicit, not implicit
+- Race conditions can occur under load
+- Stale content can persist longer than expected
+
+This is the biggest difference from Vercel’s managed experience.
+
+### Logs are fragmented by default
+
+There is no single “app log”.
+
+Logs are split across:
+
+- Lambda (CloudWatch)
+- CloudFront (optional access logs)
+- Client-side logs (browser)
+
+Without aggregation, debugging requires jumping between multiple systems.
+
+### Middleware ≠ full Node environment
+
+Next.js middleware runs at the edge, not in Node:
+
+- Limited APIs
+- No access to full Node libraries
+- Different performance characteristics
+
+This can break assumptions if you’re used to server-side code.
+
+### Deployment is eventually consistent
+
+Unlike a single-server deploy:
+
+- CloudFront distributions take time to update
+- Cache invalidation is not instant
+- You can briefly serve mixed versions of your app
+
+This is subtle but important when debugging production issues.
+
+### IAM and permissions can fail in non-obvious ways
+
+Because everything is provisioned via infrastructure as code:
+
+- Missing permissions surface as runtime failures
+- Errors are often indirect (“AccessDenied” from a downstream service)
+
+Using broad permissions initially (e.g. AdministratorAccess) helps reduce noise during setup.
+
+### Local development is hybrid, not local
+
+With SST:
+
+- Some code runs locally
+- Some runs in AWS
+- Network latency is part of your dev loop
+
+This is powerful, but different from a purely local Node environment.
+
+## Takeaway
+
+Self-hosting Next.js on AWS gives you control and flexibility, but it also exposes the underlying complexity that platforms usually hide.
+
+The biggest shift is moving from:
+
+“the platform handles it" to “I am responsible for how this behaves in production”.

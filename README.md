@@ -177,8 +177,6 @@ Amazon CloudFront sits in front of everything, which means:
 Gotcha:
 A misconfigured cache policy can make your app appear “stuck” or inconsistent across users.
 
-⸻
-
 ### ISR is not magic anymore
 
 With OpenNext, Incremental Static Regeneration is implemented using:

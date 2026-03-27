@@ -20,6 +20,9 @@
 # open-next
 .open-next/
 
+# sst
+.sst/
+
 # production
 /build
 

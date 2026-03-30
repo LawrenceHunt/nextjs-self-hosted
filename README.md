@@ -13,15 +13,14 @@ graph TD
 ## Why this exists
 
 Most Next.js apps today are deployed on Vercel.
-That’s a great default—but it hides a lot of important infrastructure decisions.
+That’s a great default, but it hides a lot of important infrastructure decisions.
 
 This project explores:
 
 - What Next.js actually requires at runtime
 - How those requirements map onto AWS primitives
 - The tradeoffs between platform convenience and infrastructure control
-
-The goal is not to replace Vercel—it’s to understand what it’s doing under the hood, and when you might choose a different path.
+- When you might choose this custom setup over Vercel
 
 ## Architecture overview
 
@@ -103,12 +102,34 @@ This runs a hybrid environment where:
 npx sst deploy
 ```
 
+See [DEPLOYMENT.md](DEPLOYMENT.md) for stages (`production` / `staging` / ad-hoc), Cloudflare DNS, GitHub Actions OIDC, and secrets.
+
+**CI:** Pushes to `main` deploy **`staging`** (`staging.deal-drill.com`). Pull requests (same repo) get preview stages `pr-<number>` with teardown when the PR closes. **Production** is deployed only via the **Deploy production** workflow (manual). See [DEPLOYMENT.md](DEPLOYMENT.md) for OIDC (including `pull_request` and `workflow_dispatch`) and optional GitHub Environment approvals.
+
 This provisions:
 
 - CloudFront distribution
 - S3 buckets
 - Lambda functions
 - IAM roles
+
+### Tear down
+
+To delete the AWS resources for a given **stage** (with credentials configured, same account/region as deploy):
+
+```bash
+npx sst remove --stage <stage-name>
+```
+
+**Non-production stages** (`dev`, `staging`, preview stages, etc.): this is the normal path. This repo sets `removal: "remove"` for those stages so the stack is torn down when you remove it.
+
+**Production** (`--stage production`): [`sst.config.ts`](sst.config.ts) sets **`protect: true`**, which **blocks** `sst remove` so production is not deleted by accident. It also sets **`removal: "retain"`** for production, which affects how some resources behave when you delete or replace them. To destroy production on purpose, temporarily disable protection (and understand the retention implications), run `sst remove --stage production`, then restore the config you want for day-to-day deploys.
+
+**DNS:** The domain can stay in Cloudflare; teardown removes AWS resources. Review the Cloudflare zone and delete any DNS records that pointed at this app if you no longer need them.
+
+**Secrets:** Values managed with `sst secret` live in your AWS account; confirm in [SST’s docs](https://sst.dev/docs) for your version if anything needs manual cleanup after remove.
+
+More context: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Tradeoffs vs Vercel
 
@@ -142,8 +163,6 @@ This provisions:
 ## Future work
 
 - Observability (structured logging, tracing)
-- Multi-environment setup (dev/staging/prod)
-- CI/CD pipeline (GitHub Actions → AWS)
 - Performance tuning (cold starts, caching strategy)
 
 ## Gotchas & Lessons Learned
@@ -166,7 +185,7 @@ Mitigations:
 - Keep functions small to reduce init time
 - Accept that some latency variance is part of the model
 
-### CloudFront caching is powerful—and easy to get wrong
+### CloudFront caching is powerful, and easy to get wrong
 
 Amazon CloudFront sits in front of everything, which means:
 
@@ -247,6 +266,4 @@ This is powerful, but different from a purely local Node environment.
 
 Self-hosting Next.js on AWS gives you control and flexibility, but it also exposes the underlying complexity that platforms usually hide.
 
-The biggest shift is moving from:
-
-“the platform handles it" to “I am responsible for how this behaves in production”.
+The biggest shift is moving from “the platform handles it" to “I am responsible for how this behaves in production”.

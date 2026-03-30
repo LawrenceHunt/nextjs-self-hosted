@@ -1,12 +1,16 @@
 /// <reference path="./.sst/platform/config.d.ts" />
 
+const DOMAIN = "deal-drill.com";
+const PRODUCTION_STAGE = "production";
+const STAGING_STAGE = "staging";
+
 export default $config({
   app(input) {
     return {
       name: "nextjs-self-hosted",
-      removal: input?.stage === "production" ? "retain" : "remove",
+      removal: input?.stage === PRODUCTION_STAGE ? "retain" : "remove",
       home: "aws",
-      protect: input?.stage === "production",
+      protect: input?.stage === PRODUCTION_STAGE,
       providers: {
         aws: {
           version: "7.20.0",
@@ -19,21 +23,22 @@ export default $config({
   async run() {
     const stage = $app.stage;
 
+    // This secret demonstrates how to link a secret to an SST resource.
     const appSecret = new sst.Secret("AppSecret", "local-dev-placeholder");
 
     const domain =
-      stage === "production"
+      stage === PRODUCTION_STAGE
         ? {
-            name: "deal-drill.com",
+            name: DOMAIN,
             dns: sst.cloudflare.dns(),
-            redirects: ["www.deal-drill.com"],
+            redirects: [`www.${DOMAIN}`],
           }
-        : stage === "staging"
-          ? {
-              name: "staging.deal-drill.com",
-              dns: sst.cloudflare.dns(),
-            }
-          : undefined;
+        : stage === STAGING_STAGE
+        ? {
+            name: `${STAGING_STAGE}.${DOMAIN}`,
+            dns: sst.cloudflare.dns(),
+          }
+        : undefined;
 
     new sst.aws.Nextjs("Web", {
       ...(domain ? { domain } : {}),
@@ -41,7 +46,7 @@ export default $config({
       environment: {
         NEXT_PUBLIC_APP_STAGE: stage,
       },
-      warm: stage === "production" ? 1 : 0,
+      warm: stage === PRODUCTION_STAGE ? 1 : 0,
       server: {
         memory: "1024 MB",
         architecture: "arm64",
@@ -51,7 +56,7 @@ export default $config({
       },
       invalidation: {
         paths: "all",
-        wait: stage === "production",
+        wait: stage === PRODUCTION_STAGE,
       },
       transform: {
         server: (args) => {

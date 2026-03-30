@@ -123,7 +123,17 @@ npx sst remove --stage <stage-name>
 
 **Non-production stages** (`dev`, `staging`, preview stages, etc.): this is the normal path. This repo sets `removal: "remove"` for those stages so the stack is torn down when you remove it.
 
-**Production** (`--stage production`): [`sst.config.ts`](sst.config.ts) sets **`protect: true`**, which **blocks** `sst remove` so production is not deleted by accident. It also sets **`removal: "retain"`** for production, which affects how some resources behave when you delete or replace them. To destroy production on purpose, temporarily disable protection (and understand the retention implications), run `sst remove --stage production`, then restore the config you want for day-to-day deploys.
+**Production** (`--stage production`): [`sst.config.ts`](sst.config.ts) sets **`protect: true`**, which **blocks** `sst remove` so production is not deleted by accident. It also sets **`removal: "retain"`** for production, which can leave some resources in AWS when the stack is deleted.
+
+To **tear down production** (e.g. end of an experiment):
+
+1. In [`sst.config.ts`](sst.config.ts), inside `app()`, temporarily set **`protect: false`** (or remove the `protect` line) so `sst remove` is allowed.
+2. Optionally set **`removal: "remove"`** for production as well (e.g. use `removal: "remove"` for every stage while tearing down) so resources are not left behind by the retain policy.
+3. Save the file and run **`npx sst remove --stage production`** with AWS credentials in the right account/region.
+4. Tear down other stages the same way, e.g. **`npx sst remove --stage staging`** and **`npx sst remove --stage pr-<n>`** for any preview stacks (non-prod stages are usually removable without step 1).
+5. Revert `sst.config.ts` to the previous `protect` / `removal` values if you keep developing this repo.
+
+**Retention:** With `removal: "retain"`, some physical resources may persist until you delete them in the AWS console or change removal and run remove again—using `removal: "remove"` before remove reduces that.
 
 **DNS:** The domain can stay in Cloudflare; teardown removes AWS resources. Review the Cloudflare zone and delete any DNS records that pointed at this app if you no longer need them.
 

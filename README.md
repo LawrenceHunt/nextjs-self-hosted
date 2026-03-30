@@ -1,6 +1,6 @@
 # Next.js Self-Hosted on AWS
 
-A production-oriented reference for running a modern Next.js app on Amazon Web Services using OpenNext and SST.
+A production-oriented reference for running a modern Next.js app on Amazon Web Services using [OpenNext](https://opennext.js.org/) and [SST](https://sst.dev/docs/component/aws/nextjs/).
 
 ```mermaid
 graph TD

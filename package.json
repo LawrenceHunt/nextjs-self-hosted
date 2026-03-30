@@ -4,7 +4,10 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "open-next build",
+    "build": "next build",
+    "build:open-next": "open-next build",
+    "sst": "sst",
+    "smoke": "node scripts/smoke.mjs",
     "start": "next start",
     "lint": "eslint"
   },

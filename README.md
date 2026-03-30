@@ -102,9 +102,9 @@ This runs a hybrid environment where:
 npx sst deploy
 ```
 
-See [DEPLOYMENT.md](DEPLOYMENT.md) for stages (`production` / `staging` / ad-hoc), Cloudflare DNS, GitHub Actions OIDC, and secrets.
+See [DEPLOYMENT.md](docs/DEPLOYMENT.md) for stages (`production` / `staging` / ad-hoc), Cloudflare DNS, GitHub Actions OIDC, and secrets.
 
-**CI:** Pushes to `main` deploy **`staging`** (`staging.deal-drill.com`). Pull requests (same repo) get preview stages `pr-<number>` with teardown when the PR closes. **Production** is deployed only via the **Deploy production** workflow (manual). See [DEPLOYMENT.md](DEPLOYMENT.md) for OIDC (including `pull_request` and `workflow_dispatch`) and optional GitHub Environment approvals.
+**CI:** Pushes to `main` deploy **`staging`** (`staging.deal-drill.com`). Pull requests (same repo) get preview stages `pr-<number>` with teardown when the PR closes. **Production** is deployed only via the **Deploy production** workflow (manual). See [DEPLOYMENT.md](docs/DEPLOYMENT.md) for OIDC (including `pull_request` and `workflow_dispatch`) and optional GitHub Environment approvals.
 
 This provisions:
 

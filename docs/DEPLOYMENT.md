@@ -8,34 +8,18 @@
 | `staging`                    | `staging.deal-drill.com`       | Add this hostname in Cloudflare if needed  |
 | Other (e.g. `dev`, `pr-123`) | None (CloudFront URL only)     | No `CLOUDFLARE_API_TOKEN` required for DNS |
 
-## CI workflows (recommended flow)
+## CI workflows
 
-| Workflow | Trigger | SST stage |
-| -------- | ------- | --------- |
-| **Deploy preview & staging** (`.github/workflows/deploy.yml`) | Push to `main`, PR open/sync, manual “Run workflow” (redeploy **staging**) | `staging` on `main` / dispatch; `pr-<n>` on PRs |
-| **Deploy production** (`.github/workflows/deploy-production.yml`) | **Manual** (`workflow_dispatch` only) | `production` |
+| Workflow | File | Trigger | Stage |
+| -------- | ---- | ------- | ----- |
+| Preview & staging | [`deploy.yml`](../.github/workflows/deploy.yml) | Push **`main`**, PR open/sync, manual run (redeploy **staging**) | `staging`, `pr-<n>` |
+| Production | [`deploy-production.yml`](../.github/workflows/deploy-production.yml) | Manual only | `production` |
 
-**Flow:** Merge to `main` → **staging** updates automatically. When staging looks good, run **Actions → Deploy production → Run workflow** to promote the same codebase to **production** (checkout is the branch you select, default `main`).
+**Flow:** merge to `main` → staging; when ready, **Actions → Deploy production → Run workflow** (branch selector defaults to `main`). Same-repo PRs get **`pr-<n>`** previews; stacks removed on PR close (fork PRs: no secrets). Optional: **Settings → Environments → `production`** → reviewers / wait timers (job uses `environment: production`).
 
-**GitHub Environment (optional):** The production job uses `environment: production`. In **Repo → Settings → Environments → production**, add **required reviewers** or **wait timers** so production deploys need approval (closest to Vercel-style promotion).
+**OIDC:** The IAM role must trust the GitHub issuer for every trigger you use (`push`/`pull_request`/`workflow_dispatch`; with a GitHub Environment, `sub` may include `:environment:production`). A single **`StringLike`** `repo:OWNER/REPO:*` on `token.actions.githubusercontent.com:sub` covers experimentation; tighten to exact `sub` values later.
 
-### Pull request previews
-
-Each **open PR** from this repository gets a stage **`pr-<number>`**; stacks are **removed** when the PR closes. Fork PRs do not receive previews (no secrets).
-
-### IAM (OIDC)
-
-The deploy role must trust GitHub OIDC for every event type you use. Typical subject claims:
-
-- **Push to `main`:** `repo:OWNER/REPO:ref:refs/heads/main`
-- **Pull request:** `repo:OWNER/REPO:pull_request`
-- **Manual workflow (`workflow_dispatch`):** often `repo:OWNER/REPO:ref:refs/heads/main` when the workflow is run from the default branch
-
-If you use a **GitHub Environment** named `production`, GitHub may emit **`repo:OWNER/REPO:environment:production`** for that job—add that to the role trust policy if assume-role fails only on the production workflow.
-
-Use a **StringLike** on `repo:OWNER/REPO:*` while iterating, then tighten.
-
-### Local / CLI
+## CLI deploys
 
 ```bash
 npx sst deploy --stage production

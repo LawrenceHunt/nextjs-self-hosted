@@ -8,9 +8,11 @@ export default $config({
   app(input) {
     return {
       name: "nextjs-self-hosted",
+      // removal: input?.stage === PRODUCTION_STAGE ? "retain" : "remove",
       removal: "remove",
       home: "aws",
-      protect: input?.stage === PRODUCTION_STAGE,
+      // protect: input?.stage === PRODUCTION_STAGE,
+      protect: false,
       providers: {
         aws: {
           version: "7.20.0",
